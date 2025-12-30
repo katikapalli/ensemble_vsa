@@ -1,7 +1,5 @@
 # Facial Expressions: Using Ensemble Techniques for Enhanced Sentiment Analysis
 
-[![DOI](https://zenodo.org/badge/930352173.svg)](https://doi.org/10.5281/zenodo.14845110)
-
 ## Overview
 This repository provides a official **PyTorch implementation** of the paper *Facial Expressions: Using Ensemble Techniques for Enhanced Sentiment Analysis*.
 

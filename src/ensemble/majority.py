@@ -135,10 +135,10 @@ def main():
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ])
 
-    valid_dataloader = AffectNetDataset(root_dir=config['dataset']['dataset_root'], transform=transform, config=config, split='valid')
-    valid_dataloader = DataLoader(valid_dataloader, batch_size=config['training']['batch_size'], shuffle=False, num_workers=4)
+    test_dataset = AffectNetDataset(root_dir=config['dataset']['dataset_root'], transform=transform, config=config, split='test')
+    test_dataloader = DataLoader(test_dataset, batch_size=config['training']['batch_size'], shuffle=False, num_workers=4)
 
-    predictions, y_true = generate_predictions(models, valid_dataloader, device)
+    predictions, y_true = generate_predictions(models, test_dataloader, device)
     y_pred = majority_voting(predictions, top_models)
     
     print(f'Using models: {top_models}')

@@ -10,6 +10,7 @@ from torch.utils.data import DataLoader
 from sklearn.metrics import classification_report, accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
 import matplotlib.pyplot as plt
 import seaborn as sns
+from itertools import product
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 
@@ -76,7 +77,55 @@ def weighted_voting(predictions, selected_models, model_weights):
 
     return np.argmax(ensemble_predictions, axis=1)
 
-def evaluate_ensemble(y_true, y_pred, args):
+def generate_weight_combinations(num_models, step):
+    num_steps = int(round(1.0 / step)) + 1
+    weight_values = [round(i * step, 10) for i in range(num_steps)]
+    
+    all_combinations = []
+    
+    def generate_recursive(remaining_weight, remaining_models, current_combination):
+        if remaining_models == 1:
+            final_weight = round(remaining_weight, 10)
+            if abs(final_weight - round(final_weight / step) * step) < 1e-9:
+                if 0 <= final_weight <= 1.0:
+                    all_combinations.append(current_combination + [final_weight])
+            return
+        
+        for weight in weight_values:
+            if weight <= remaining_weight + 1e-9:
+                generate_recursive(
+                    round(remaining_weight - weight, 10),
+                    remaining_models - 1,
+                    current_combination + [weight]
+                )
+    
+    generate_recursive(1.0, num_models, [])
+    
+    return all_combinations
+
+def find_best_weights(predictions, true_labels, selected_models, step):
+    print(f"Number of models: {len(selected_models)}")
+    
+    weight_combinations = generate_weight_combinations(len(selected_models), step)
+    
+    best_accuracy = 0.0
+    best_weights = None
+    best_predictions = None
+    
+    for i, weights in enumerate(weight_combinations):    
+        weight_dict = {model: weight for model, weight in zip(selected_models, weights)}
+        y_pred = weighted_voting(predictions, selected_models, weight_dict)
+        accuracy = accuracy_score(true_labels, y_pred)
+        
+        if accuracy > best_accuracy:
+            best_accuracy = accuracy
+            best_weights = weight_dict.copy()
+            best_predictions = y_pred
+    
+    return best_weights, best_accuracy, best_predictions
+
+def evaluate_ensemble(y_true, y_pred, args, dataset_name="validation"):
+    print(f"{dataset_name.upper()} SET RESULTS")
     print(classification_report(y_true, y_pred))
     print(f'Accuracy: {accuracy_score(y_true, y_pred):.4f}')
     print(f'Precision: {precision_score(y_true, y_pred, average="weighted"):.4f}')
@@ -88,14 +137,32 @@ def evaluate_ensemble(y_true, y_pred, args):
 
     plt.figure(figsize=(10, 8))
     sns.heatmap(conf_matrix, annot=True, fmt='d', cmap='OrRd', square=True, xticklabels=labels, yticklabels=labels)
-    plt.title('Confusion Matrix - Weighted Voting')
+    plt.title(f'Confusion Matrix - Weighted Voting ({dataset_name.capitalize()})')
     plt.xlabel('Predicted Values')
     plt.ylabel('Actual Values')
 
-    filename = f'outputs/weighted_voting_{"proposed" if args.use_proposed_dcnn else "baseline"}_{args.num_models}.png'
+    os.makedirs('outputs', exist_ok=True)
+    filename = f'outputs/weighted_voting_{"proposed" if args.use_proposed_dcnn else "baseline"}_{args.num_models}_{dataset_name}_step{args.step}.png'
     plt.savefig(filename)
-    plt.show()
+    plt.close()
 
+def save_best_weights(best_weights, best_accuracy, args):
+    os.makedirs('outputs', exist_ok=True)
+    
+    weights_info = {
+        'best_weights': best_weights,
+        'validation_accuracy': best_accuracy,
+        'step': args.step,
+        'num_models': args.num_models,
+        'use_proposed_dcnn': args.use_proposed_dcnn,
+        'models': list(best_weights.keys())
+    }
+    
+    filename = f'outputs/best_weights_{"proposed" if args.use_proposed_dcnn else "baseline"}_{args.num_models}_step{args.step}.json'
+    
+    with open(filename, 'w') as f:
+        json.dump(weights_info, f, indent=4)
+    
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', type=str, required=True, help='Path to YAML config file')
@@ -121,10 +188,9 @@ def main():
         filtered_models = [model[0] for model in sorted_models if model[0] != "ProposedDCNN"]
         top_models = filtered_models[: args.num_models]
 
-    models = load_models(model_dir, top_models)
+    print(f"Selected models: {top_models}")
 
-    model_weights = {model_name: model_performance[model_name]['train_accuracy'] for model_name in models}
-    print(model_weights)
+    models = load_models(model_dir, top_models)
 
     transform = transforms.Compose([
         transforms.Resize((224, 224)),
@@ -132,16 +198,21 @@ def main():
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ])
     
+
     valid_dataset = AffectNetDataset(root_dir=config['dataset']['dataset_root'], transform=transform, config=config, split='valid')
     valid_dataloader = DataLoader(valid_dataset, batch_size=config['training']['batch_size'], shuffle=False, num_workers=4)
+    valid_predictions, y_valid = generate_predictions(models, valid_dataloader, device)
 
+    best_weights, best_val_accuracy, best_valid_pred = find_best_weights(valid_predictions, y_valid, top_models, args.step)
+    evaluate_ensemble(y_valid, best_valid_pred, args, dataset_name="validation")
+    save_best_weights(best_weights, best_val_accuracy, args)
 
-    models = load_models(model_dir, top_models)
-    predictions, y_true = generate_predictions(models, valid_dataloader, device)
-
-    y_pred = weighted_voting(predictions, top_models, model_weights)
+    test_dataset = AffectNetDataset(root_dir=config['dataset']['dataset_root'], transform=transform, config=config, split='test')
+    test_dataloader = DataLoader(test_dataset, batch_size=config['training']['batch_size'], shuffle=False, num_workers=4)
+    test_predictions, y_test = generate_predictions(models, test_dataloader, device)
     
-    evaluate_ensemble(y_true, y_pred, args)
+    y_test_pred = weighted_voting(test_predictions, top_models, best_weights)
+    evaluate_ensemble(y_test, y_test_pred, args, dataset_name="test")
 
 if __name__ == "__main__":
     main()

@@ -1,26 +1,17 @@
-# Enhancing Visual Sentiment Analysis with Ensemble-weighted Deep Convolutional Neural Networks
+# Facial Expressions: Using Ensemble Techniques for Enhanced Sentiment Analysis
 
 [![DOI](https://zenodo.org/badge/930352173.svg)](https://doi.org/10.5281/zenodo.14845110)
 
 ## Overview
-This repository provides a **PyTorch implementation** of the paper *Enhancing Visual Sentiment Analysis with Ensemble-weighted Deep Convolutional Neural Networks*. Some variations in results may occur due to implementation differences.
+This repository provides a official **PyTorch implementation** of the paper *Facial Expressions: Using Ensemble Techniques for Enhanced Sentiment Analysis*.
 
-
-## Dataset
-
-The AffectNet dataset is not included in this repository. You can obtain the dataset from the **official AffectNet website**.
-
-- AffectNet Dataset: https://mohammadmahoor.com/affectnet/
-- Original Publication: [AffectNet Paper](https://ieeexplore.ieee.org/document/8013713)
-
-## Network Architecture
-
-Our deep learning pipeline consists of multiple models trained individually and then combined using an ensemble approach.
-
-![architecture](weightedVoting.png?raw=true)
+## Table of Contents
+- [Installation Guide](#installation-guide)
+- [Model Training](#model-training)
+- [Model Evaluation](#model-evaluation)
+- [Ensemble Learning](#ensemble-learning)
 
 ## Installation Guide
-
 
 Before training the models, clone the repository, navigate to the directory, create a **Conda environment**, and install dependencies:
 
@@ -39,28 +30,26 @@ conda activate ensemble_vsa
 pip install -r requirements.txt
 ```
 
+
 ## Model Training
 
 We train multiple models independently and then aggregate predictions using ensemble techniques.
-
 
 ### Trained Models
 
 The following models are included:
 
-| Model         | Configuration File           |
-|--------------|------------------------------|
-| ResNet       | `configs/resnet.yaml`        |
-| VGG16        | `configs/vgg16.yaml`         |
-| VGG19        | `configs/vgg19.yaml`         |
-| Xception     | `configs/xception.yaml`         |
-| EfficientNet | `configs/efficientnet.yaml`  |
-| DenseNet     | `configs/densenet.yaml`      |
-| Proposed DCNN| `configs/proposed_dcnn.yaml` |
-
+| Model         | Configuration File           | Description |
+|--------------|------------------------------|-------------|
+| ResNet50     | `configs/resnet.yaml`        | Deep residual network |
+| VGG16        | `configs/vgg16.yaml`         | 16-layer VGG network |
+| VGG19        | `configs/vgg19.yaml`         | 19-layer VGG network |
+| Xception     | `configs/xception.yaml`      | Depthwise separable convolutions |
+| InceptionV3  | `configs/inception.yaml`     | Multi-scale feature extraction |
+| DenseNet201  | `configs/densenet.yaml`      | Densely connected network |
+| Proposed DCNN| `configs/proposed_dcnn.yaml` | Custom architecture |
 
 ### Train Individual Model
-
 
 ```sh
 python scripts/train.py --config configs/<model_config>.yaml
@@ -69,7 +58,7 @@ python scripts/train.py --config configs/<model_config>.yaml
 Replace `<model_config>` with the corresponding configuration file.
 
 #### Example:
-For training a **ResNet** model:
+For training a **ResNet50** model:
 
 ```sh
 python scripts/train.py --config configs/resnet.yaml
@@ -77,13 +66,14 @@ python scripts/train.py --config configs/resnet.yaml
 
 ### Train All Models Sequentially 
 
-```sh
-chmod +x train_all_models.sh
-```
+To train all models at once:
 
 ```sh
+chmod +x train_all_models.sh
 ./train_all_models.sh
 ```
+
+This script will train all models sequentially and save checkpoints in the `checkpoints/` directory.
 
 ## Model Evaluation
 
@@ -93,104 +83,80 @@ Once training is complete, evaluate a model using:
 python scripts/evaluate.py --config configs/<model_config>.yaml
 ```
 
+This will generate:
+- Classification report with precision, recall, and F1-scores
+- Confusion matrix visualization
+- Overall accuracy metrics
+
 ## Ensemble Learning
 
-We employ multiple ensemble strategies to improve performance.
+We employ multiple ensemble strategies to improve performance by combining predictions from multiple models.
+
+### Prerequisites
+
+Before running ensemble methods, ensure:
+1. All models are trained and checkpoints are saved in `checkpoints/`
+2. A `model_performance.json` file exists containing model accuracies
 
 ### Majority Voting
 
-Run majority voting with:
+Selects the most frequent prediction among all models:
 
 ```sh
 python src/ensemble/majority.py --config configs/config.yaml --use_proposed_dcnn True --num_models 5
 ```
 
-Arguments:
-
-- `--config` : Path to the config file.
-- `--use_proposed_dcnn` : Use Proposed model or not
-- `--num_models` : Number of models used in the ensemble.
+**Arguments:**
+- `--config`: Path to the configuration file
+- `--use_proposed_dcnn`: Include Proposed DCNN model (`True`/`False`)
+- `--num_models`: Number of top-performing models to use in the ensemble
 
 ### Average Voting
 
-Run average voting with:
+Computes the mean probability score across all models:
 
 ```sh
 python src/ensemble/average.py --config configs/config.yaml --use_proposed_dcnn False --num_models 5
 ```
 
-Arguments:
-
-- `--config` : Path to the config file.
-- `--use_proposed_dcnn` : Use Proposed model or not
-- `--num_models` : Number of models used in the ensemble.
+**Arguments:**
+- `--config`: Path to the configuration file
+- `--use_proposed_dcnn`: Include Proposed DCNN model (`True`/`False`)
+- `--num_models`: Number of top-performing models to use in the ensemble
 
 ### Weighted Voting
 
-Run weighted voting with:
+Assigns optimal weights to each model based on validation performance:
 
 ```sh
 python src/ensemble/weighted.py --config configs/config.yaml --use_proposed_dcnn True --num_models 5 --step 0.01
 ```
 
-Arguments:
+**Arguments:**
+- `--config`: Path to the configuration file
+- `--use_proposed_dcnn`: Include Proposed DCNN model (`True`/`False`)
+- `--num_models`: Number of top-performing models to use in the ensemble
+- `--step`: Weight precision (e.g., `0.01` for 2 decimal places, `0.1` for 1 decimal place)
 
-- `--config` : Path to the config file.
-- `--use_proposed_dcnn` : Use Proposed model or not
-- `--num_models` : Number of models used in the ensemble.
-- `--step` : Smallest difference possible between the weights; lower values result in more refined weight assignments.
+**Performance Considerations:**
+- `step=0.1`: Fast, suitable for initial exploration
+- `step=0.01`: Balanced, recommended for most cases
+- `step=0.001`: Very precise but computationally expensive
 
-Ensure all models are trained before running ensemble methods. Modify arguments as needed for customization.
-
-## Key Algorithms and Implementation
-
-### 1. Deep Convolutional Neural Networks (DCNNs)
-
-Each model extracts visual sentiment features from images using deep feature extraction techniques such as convolutional and pooling layers.
-
-### 2. Ensemble Learning
-
-We use three ensemble techniques to combine predictions from multiple models:
-
-- **Majority Voting**: Selects the most frequent prediction among models.
-- **Average Voting**: Computes the mean probability score across models.
-- **Weighted Voting**: Assigns weights based on model confidence to improve final predictions.
-
-### 3. Weighted Voting Strategy
-
-Weighted voting assigns different importance levels to models:
-
-- Higher weight for more accurate models
-- Lower weight for less confident models
-- Optimization step to adjust weight precision
-
-
-
-
-## Citation
-
-If our repository helps in your research, please cite our paper.
-
-```bibtex
-
-@software{katikapalli_lokesh_2025_14845122,
-  author       = {Katikapalli Lokesh},
-  title        = {katikapalli/ensemble-vsa: Pre-Release: Ensemble-weighted Deep CNN (v1.0.0-beta)},
-  year         = {2025},
-  version      = {v1.0},
-  publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.14845122},
-  url          = {https://doi.org/10.5281/zenodo.14845122}
-}
-
-```
 
 ## Our Related Work
 
-**FSTL-SA: Few-Shot Transfer Learning for Sentiment Analysis from Facial Expressions** [Paper](https://link.springer.com/article/10.1007/s11042-024-20518-y)  
+**FSTL-SA: Few-Shot Transfer Learning for Sentiment Analysis from Facial Expressions**  
 Published in *Multimedia Tools and Applications*, 2024.  
+[Paper Link](https://link.springer.com/article/10.1007/s11042-024-20518-y)
 
 
 ## Contact
 
-For any inquiries or further discussions, feel free to contact at [katikapalli.lokesh@yahoo.com](mailto:katikapalli.lokesh@yahoo.com). Cheers!
+For any inquiries or further discussions, feel free to contact:
+- **Email**: [katikapalli.lokesh@yahoo.com](mailto:katikapalli.lokesh@yahoo.com)
+- **GitHub Issues**: For technical problems or questions
+
+---
+
+**Note**: Some variations in results may occur compared to the paper due to implementation differences, as the method was originally developed in TensorFlow. While we have carefully reproduced the architectures and training procedures, minor variations may still arise due to random initialization and hardware differences.
